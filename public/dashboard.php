@@ -94,3 +94,26 @@ include __DIR__.'/../views/nav.php';
   <?php endif; ?>
 </div>
 <?php include __DIR__.'/../views/footer.php'; ?>
+
+
+
+<?php
+// resumen rápido (reutilizamos lógica mínima)
+try {
+  $pdo = db();
+  $totalCont = (int)$pdo->query("SELECT COUNT(*) FROM contenidos")->fetchColumn();
+  $st = $pdo->prepare("SELECT COUNT(*) FROM contenidos_vistos WHERE usuario_id=?");
+  $st->execute([$user['id']]); $vist = (int)$st->fetchColumn();
+  $cont_pct = $totalCont>0 ? round($vist*100.0/$totalCont) : 0;
+
+  $totalEval = (int)$pdo->query("SELECT COUNT(*) FROM evaluaciones e WHERE EXISTS (SELECT 1 FROM preguntas p WHERE p.evaluacion_id=e.id)")->fetchColumn();
+  $st = $pdo->prepare("SELECT COUNT(DISTINCT i.evaluacion_id) FROM intentos i JOIN evaluaciones e ON e.id=i.evaluacion_id WHERE i.usuario_id=? AND EXISTS (SELECT 1 FROM preguntas p WHERE p.evaluacion_id=e.id)");
+  $st->execute([$user['id']]); $int_ok = (int)$st->fetchColumn();
+  $eval_pct = $totalEval>0 ? round($int_ok*100.0/$totalEval) : 0;
+} catch(Throwable $e){ $cont_pct=0; $eval_pct=0; }
+?>
+<div class="card">
+  <h3 style="margin:0 0 8px;">Progreso rápido</h3>
+  <p class="muted" style="margin:0;">Contenidos: <strong><?= $cont_pct ?>%</strong> · Evaluaciones: <strong><?= $eval_pct ?>%</strong></p>
+  <p style="margin-top:8px;"><a class="btn" href="<?= htmlspecialchars(base_url('progreso.php')) ?>">Ver detalle</a></p>
+</div>

@@ -1,19 +1,44 @@
-<footer class="footer">© <?= date('Y') ?> ElectroDomus</footer>
-<script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      const sw = '<?= htmlspecialchars(base_url("sw.js")) ?>';
-      navigator.serviceWorker.register(sw).catch(console.error);
-    });
+<?php
+// views/footer.php
+// 1) Intentar leer la versión del SW desde el archivo
+$sw_version = '';
+$try_paths = [
+  __DIR__ . '/../public/sw.js', // estructura local /public
+  __DIR__ . '/../sw.js',        // estructura en hosting (sw en raíz)
+  __DIR__ . '/sw.js',           // por si movieron vistas al mismo nivel
+];
+foreach ($try_paths as $p) {
+  if (is_file($p)) {
+    $txt = @file_get_contents($p);
+    if ($txt && preg_match("/CACHE_VERSION\s*=\s*'([^']+)'/", $txt, $m)) {
+      $sw_version = $m[1];
+      break;
+    }
   }
+}
+// 2) Respaldo desde config (opcional)
+if (!$sw_version && isset($config['cache_version'])) {
+  $sw_version = $config['cache_version'];
+}
+?>
+<footer class="footer">
+  © <?= date('Y') ?> ElectroDomus
+  <?php if ($sw_version): ?>
+    <small style="color:#64748b;"> <?= htmlspecialchars($sw_version) ?></small>
+  <?php endif; ?>
+</footer>
+
+<script>
+  // Exponer versión a JS (útil para soporte)
+  window.ED_VERSION = <?= json_encode($sw_version) ?>;
 </script>
+
 <script>
 (function(){
   if(!('serviceWorker' in navigator)) return;
 
   function showUpdateBanner(onConfirm){
     if (document.getElementById('pwa-update-bar')) return;
-
     const bar = document.createElement('div');
     bar.id = 'pwa-update-bar';
     bar.setAttribute('role','status');
@@ -25,42 +50,31 @@
       <button id="pwa-update-dismiss" class="ed-btn ed-btn-dismiss" aria-label="Cerrar aviso">Después</button>
     `;
     document.body.appendChild(bar);
-
-    // Enfocar el botón principal para accesibilidad
     const applyBtn = document.getElementById('pwa-update-apply');
-    applyBtn && applyBtn.focus();
-
-    applyBtn.addEventListener('click', () => {
-      onConfirm && onConfirm();
-      bar.remove();
-    });
-    document.getElementById('pwa-update-dismiss').addEventListener('click', () => {
-      bar.remove();
-    });
+    if (applyBtn) applyBtn.focus();
+    applyBtn.addEventListener('click', () => { onConfirm && onConfirm(); bar.remove(); });
+    document.getElementById('pwa-update-dismiss').addEventListener('click', () => bar.remove());
   }
 
   let refreshing = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (refreshing) return;
     refreshing = true;
-    // Recarga cuando el nuevo SW toma control
     window.location.reload();
   });
 
-  const swUrl = '<?= htmlspecialchars(base_url("sw.js")) ?>';
+  // Añadimos ?v=VERSIÓN para evitar SW viejo en CDNs/cachés intermedios
+  const swUrl = '<?= htmlspecialchars(base_url("sw.js")) ?>' + (window.ED_VERSION ? ('?v=' + encodeURIComponent(window.ED_VERSION)) : '');
   navigator.serviceWorker.register(swUrl).then(reg => {
-    // Ya hay uno waiting (p.ej. volviste a la página)
     if (reg.waiting && navigator.serviceWorker.controller) {
       showUpdateBanner(() => reg.waiting.postMessage({ type: 'SKIP_WAITING' }));
     }
-
-    // Detecta uno nuevo durante la sesión
     reg.addEventListener('updatefound', () => {
-      const newWorker = reg.installing;
-      if (!newWorker) return;
-      newWorker.addEventListener('statechange', () => {
-        if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-          showUpdateBanner(() => newWorker.postMessage({ type: 'SKIP_WAITING' }));
+      const nw = reg.installing;
+      if (!nw) return;
+      nw.addEventListener('statechange', () => {
+        if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+          showUpdateBanner(() => nw.postMessage({ type: 'SKIP_WAITING' }));
         }
       });
     });
@@ -68,6 +82,6 @@
 })();
 </script>
 
-
 </body>
 </html>
+

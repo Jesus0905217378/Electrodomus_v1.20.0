@@ -134,3 +134,22 @@ document.querySelectorAll('button[data-target]').forEach(btn=>{
 <script src="<?= htmlspecialchars(base_url('assets/js/sim-3way.js')) ?>"></script>
 <?php include __DIR__.'/../views/footer.php'; ?>
 
+<script>
+const logSim = sim =>
+  fetch('<?= htmlspecialchars(base_url('api/log_sim.php')) ?>', {
+    method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'},
+    body:'sim='+encodeURIComponent(sim)
+  }).catch(()=>{});
+
+document.querySelectorAll('button[data-target]').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.sim').forEach(s=>s.style.display='none');
+    const t = document.querySelector(btn.dataset.target);
+    if (t) t.style.display='block';
+
+    // Registrar uso según la tarjeta
+    const map = { '#sim-foco':'foco', '#sim-toma':'toma', '#sim-bomba':'bomba', '#sim-3way':'3way' };
+    if (map[btn.dataset.target]) logSim(map[btn.dataset.target]);
+  });
+});
+</script>
